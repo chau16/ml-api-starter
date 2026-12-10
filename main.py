@@ -1,26 +1,28 @@
-import joblib
 from fastapi import FastAPI
 from pydantic import BaseModel
+from transformers import pipeline
 
-app = FastAPI(title="MLOps Starter API")
+app = FastAPI(title="MLOps Starter API - DistilBERT")
 
-# Load the trained model once when the server starts
-model = joblib.load("sentiment_model.joblib")
+MODEL_NAME = "distilbert/distilbert-base-uncased-finetuned-sst-2-english"
+
+# Load the pre-trained model once when the server starts
+classifier = pipeline("sentiment-analysis", model=MODEL_NAME)
 
 class TextRequest(BaseModel):
     text: str
 
 @app.get("/health")
 def health_check():
-    return {"status": "healthy"}
+    return {"status": "healthy", "model": MODEL_NAME}
 
 @app.post("/predict")
 def predict_sentiment(request: TextRequest):
-    prediction = model.predict([request.text])[0]
-    confidence = float(max(model.predict_proba([request.text])[0]))
+    # truncation=True prevents crashes if a user sends a very long paragraph
+    result = classifier(request.text, truncation=True)[0]
 
     return {
         "input_text": request.text,
-        "prediction": prediction,
-        "confidence_score": round(confidence, 2)
+        "prediction": result["label"].lower(),
+        "confidence_score": round(float(result["score"]), 4)
     }
